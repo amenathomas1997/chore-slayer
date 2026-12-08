@@ -156,6 +156,9 @@ function require_parent(): string
     if ($fid === null) {
         json_out(['error' => 'unauthorized', 'message' => 'Parent sign-in required.'], 401);
     }
+    if (function_exists('note_activity')) {
+        note_activity($fid);
+    }
     return $fid;
 }
 
@@ -242,6 +245,7 @@ function delete_family_data(string $familyId): void
         $pdo->prepare('DELETE FROM children WHERE family_id = ?')->execute([$familyId]);
         $pdo->prepare('DELETE FROM sessions WHERE family_id = ?')->execute([$familyId]);
         $pdo->prepare('DELETE FROM push_devices WHERE family_id = ?')->execute([$familyId]);
+        $pdo->prepare('DELETE FROM activity_days WHERE family_id = ?')->execute([$familyId]);
         $pdo->prepare('DELETE FROM families WHERE id = ?')->execute([$familyId]);
         $pdo->commit();
     } catch (Throwable $e) {

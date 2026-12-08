@@ -14,6 +14,7 @@ require __DIR__ . '/lib/auth.php';
 require __DIR__ . '/lib/admin.php';
 require __DIR__ . '/lib/schedule.php';
 require __DIR__ . '/lib/push.php';
+require __DIR__ . '/lib/usage.php';
 
 
 // Bumped when the JSON contract changes in a way the apps must react to.
@@ -38,6 +39,7 @@ set_exception_handler(function (Throwable $e) {
 });
 
 install_schema();
+usage_install_schema();
 if (random_int(1, 25) === 1) {
     gc_sessions();
 }
@@ -279,6 +281,7 @@ switch ($action) {
             json_out(['error' => 'bad_pin', 'message' => 'Incorrect family code or PIN.'], 403);
         }
         login_register_success();
+        note_activity($fam['id']);
         json_out([
             'ok'     => true,
             'token'  => start_session($fam['id']),
@@ -323,6 +326,7 @@ switch ($action) {
             json_out(['error' => 'not_found',
                 'message' => "We couldn't find that name. Ask a parent to add you, and check the spelling."], 404);
         }
+        note_activity($familyId, $child['id']);
         json_out(['ok' => true, 'child' => shape_child($child)]);
         break;
 
@@ -389,6 +393,7 @@ switch ($action) {
         $pdo->prepare('DELETE FROM completions WHERE child_id = ?')->execute([$id]);
         $pdo->prepare('DELETE FROM tasks WHERE child_id = ?')->execute([$id]);
         $pdo->prepare('DELETE FROM reports WHERE child_id = ?')->execute([$id]);
+        $pdo->prepare('DELETE FROM activity_days WHERE child_id = ?')->execute([$id]);
         $pdo->prepare('DELETE FROM children WHERE id = ?')->execute([$id]);
         push_forget_child($id);
         json_out(['ok' => true]);
@@ -776,11 +781,13 @@ function require_child(string $childId): void
     if ($childId === '') {
         json_out(['error' => 'missing_child', 'message' => 'A child must be selected.'], 422);
     }
-    $stmt = db()->prepare('SELECT id FROM children WHERE id = ? AND active = 1');
+    $stmt = db()->prepare('SELECT family_id FROM children WHERE id = ? AND active = 1');
     $stmt->execute([$childId]);
-    if (!$stmt->fetchColumn()) {
+    $row = $stmt->fetch();
+    if (!$row) {
         json_out(['error' => 'child_not_found', 'message' => 'That child was not found.'], 404);
     }
+    note_activity((string) ($row['family_id'] ?? ''), $childId);
 }
 
 /** Parent-side: ensure a child belongs to this family (any active state); 404 otherwise. */
